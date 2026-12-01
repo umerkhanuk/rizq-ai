@@ -1,0 +1,50 @@
+{% extends 'base.html' %}{% block body %}
+<div class="card"><h2>My pickup details</h2>
+{% if not profile.address or profile.lat is none %}<div class="note">Add your address and map pin first. Recipients see your name and pin on every offer; the full address and phone only after you accept their request.</div>{% endif %}
+<form method="post" action="{{ url_for('donor_profile') }}"><div class="grid">
+<div><label>Restaurant / kitchen name</label><input name="name" value="{{ profile.name }}" required></div>
+<div><label>Pickup address</label><input name="address" value="{{ profile.address or '' }}" maxlength="160" placeholder="Shop / house no., street, landmark" required></div>
+<div><label>Phone</label><input name="phone" value="{{ profile.phone or '' }}" maxlength="30" placeholder="03xx-xxxxxxx" required></div></div>
+{% set lat=profile.lat %}{% set lng=profile.lng %}{% include '_picker.html' %}
+<p><button class="secondary">Save pickup details</button></p></form></div>
+
+<div class="card"><h2>Post surplus food in your own words</h2>
+<p class="mute">Example: <i>"20 plates biryani left, available till 11 pm, Latifabad"</i> (English, Urdu or Roman Urdu).</p>
+<textarea id="text" placeholder="Write your post here..."></textarea>
+<p class="row"><button id="parseBtn" type="button">Understand with AI</button><span id="src" class="badge gray" style="display:none"></span></p>
+<div id="warn" class="note" style="display:none"></div>
+<form method="post" action="{{ url_for('donor_publish') }}" style="margin-top:10px"><input type="hidden" name="raw_text" id="raw">
+<div class="grid">
+<div><label>Food</label><input name="title" id="f_title" required></div>
+<div><label>Category</label><select name="category" id="f_category">{% for c in CATEGORIES %}<option>{{ c }}</option>{% endfor %}</select></div>
+<div><label>Quantity</label><input name="quantity" id="f_quantity" type="number" step="any" min="0.1" required></div>
+<div><label>Unit</label><select name="unit" id="f_unit">{% for u in UNITS %}<option>{{ u }}</option>{% endfor %}</select></div>
+<div><label>Area</label><select name="area" id="f_area" required><option value="">- choose -</option>{% for a in AREAS %}<option>{{ a }}</option>{% endfor %}</select></div>
+<div><label>Pickup deadline</label><input name="deadline" id="f_deadline" type="datetime-local" required></div>
+<div><label>Pickup note (optional)</label><input name="pickup_note" maxlength="120" placeholder="e.g. back gate, ask for Ahmed"></div></div>
+<p><button>Publish offer</button> <span class="mute">Review the AI result before publishing - you are responsible for the details.</span></p></form></div>
+
+<h2>My offers</h2>
+{% for o in offers %}<div class="card"><div class="row"><b>#{{ o.id }} {{ o.title }}</b><span class="badge {{ 'red' if o.state=='expired' else '' }}">{{ o.state }}</span>
+<span class="mute">{{ o.remaining|fmt }} / {{ o.quantity|fmt }} {{ o.unit }} left · {{ o.area }} · pickup by {{ o.deadline.replace('T',' ') }}{% if o.pickup_note %} · note: {{ o.pickup_note }}{% endif %}</span></div>
+{% for r in o.requests %}<div class="row" style="margin-top:6px"><span>{{ r.org_name }}{% if r.org_role=='person' %} (individual){% endif %} asks for {{ r.qty|fmt }} {{ o.unit }}</span><span class="badge gray">{{ r.status }}</span>
+{% if r.status=='pending' %}<form method="post" action="{{ url_for('donor_request', rid=r.id, action='accept') }}"><button>Accept</button></form>
+<form method="post" action="{{ url_for('donor_request', rid=r.id, action='reject') }}"><button class="danger">Reject</button></form>
+{% elif r.status=='accepted' %}<form method="post" action="{{ url_for('donor_request', rid=r.id, action='collected') }}"><button class="secondary">Mark collected</button></form>{% endif %}</div>{% endfor %}</div>
+{% else %}<p class="mute">No offers yet.</p>{% endfor %}
+<script>
+const $=id=>document.getElementById(id);
+$('parseBtn').onclick=async()=>{
+  const text=$('text').value.trim(); if(!text) return;
+  $('parseBtn').disabled=true; $('parseBtn').textContent='Reading...';
+  try{
+    const r=await fetch('{{ url_for("donor_parse") }}',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+    const d=await r.json(); if(d.error){alert(d.error);return;}
+    const o=d.offer; $('raw').value=text;
+    $('f_title').value=o.title||''; $('f_category').value=o.category; $('f_quantity').value=o.quantity??'';
+    $('f_unit').value=o.unit; $('f_area').value=o.area||''; $('f_deadline').value=o.deadline||'';
+    $('src').style.display='inline-block'; $('src').textContent='parsed by: '+(d.source==='llm'?'LLM API':'rule-based fallback');
+    $('warn').style.display=d.warnings.length?'block':'none'; $('warn').textContent=d.warnings.join(' ');
+  }finally{$('parseBtn').disabled=false;$('parseBtn').textContent='Understand with AI';}
+};
+</script>{% endblock %}

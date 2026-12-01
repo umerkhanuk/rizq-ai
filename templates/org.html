@@ -1,0 +1,54 @@
+{% extends 'base.html' %}{% block body %}
+<div class="card"><h2>Ask the assistant</h2>
+<div id="chat" class="chat mute">Ask something like: "Qasimabad mein kya available hai?" or "any cooked food in Latifabad?"</div>
+<p class="row" style="margin-top:8px"><input id="q" placeholder="Your question..." style="flex:1;min-width:200px"><button id="ask" type="button">Ask</button></p>
+<p class="mute">Answers use only the currently active offers below.</p></div>
+
+<div class="card"><h2>Map of available offers</h2>
+<link rel="stylesheet" href="{{ url_for('static', filename='leaflet/leaflet.css') }}"><script src="{{ url_for('static', filename='leaflet/leaflet.js') }}"></script>
+<div id="offmap" style="height:320px;border:1px solid var(--line);border-radius:8px"></div><p id="mapnote" class="mute"></p>
+<script>
+(function(){
+  const box=document.getElementById('offmap'); const pins={{ pins|tojson }};
+  if(typeof L==='undefined'){box.textContent='Map could not load - internet is needed. Use the "Open in Google Maps" links below.';return;}
+  const map=L.map(box).setView([25.3960,68.3578],12);
+  const tl=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+  tl.once('tileerror',()=>{document.getElementById('mapnote').textContent='Map background needs internet, but the pins and names below still work.';});
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const pts=[];
+  pins.forEach(p=>{
+    const m=L.marker([p.lat,p.lng]).addTo(map);
+    m.bindTooltip(esc(p.name),{permanent:true,direction:'top',offset:[-15,-12]});
+    const lines=p.offers.map(x=>'#'+x.id+' '+esc(x.title)+' - '+esc(x.left)+' '+esc(x.unit)+' left, pickup by '+esc(x.by)).join('<br>');
+    m.bindPopup('<b>'+esc(p.name)+'</b><br>'+lines+
+      '<br><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination='+p.lat+','+p.lng+'">Directions</a>');
+    pts.push([p.lat,p.lng]);
+  });
+  if(pts.length>1) map.fitBounds(pts,{padding:[30,30]}); else if(pts.length===1) map.setView(pts[0],15);
+})();
+</script>{% if not pins %}<p class="mute">No offers with a map pin match right now.</p>{% endif %}</div>
+
+<div class="card"><h2>Available offers</h2>
+{% if cap %}<p class="mute">Individual accounts can request up to {{ cap }} per request and keep {{ open_max }} open requests at a time, so more families get a share. No documents or income details are asked.</p>{% endif %}
+<form method="get" class="row"><select name="area"><option value="">All areas</option>{% for a in AREAS %}<option {{ 'selected' if a==area }}>{{ a }}</option>{% endfor %}</select>
+<select name="category"><option value="">All categories</option>{% for c in CATEGORIES %}<option {{ 'selected' if c==cat }}>{{ c }}</option>{% endfor %}</select><button>Filter</button></form>
+{% for o in offers %}<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px">
+<div class="row"><b style="font-size:16px">{{ o.donor_name }}</b><b>#{{ o.id }} {{ o.title }}</b><span class="badge">{{ o.category }}</span><span class="mute">{{ o.remaining|fmt }} {{ o.unit }} left · {{ o.area }} · pickup by {{ o.deadline.replace('T',' ') }}</span></div>
+<div class="mute" style="margin-top:4px">Location: {{ o.area }}{% if o.lat is not none %} · <a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination={{ o.lat }},{{ o.lng }}">Open pin in Google Maps / directions</a>{% else %} · this donor has not set a map pin yet{% endif %}</div>
+<div class="note"><b>AI advisory:</b> {{ o.advisory }}<br><small>{{ DISCLAIMER }}</small></div>
+<form method="post" action="{{ url_for('org_request') }}" class="row" style="margin-top:8px"><input type="hidden" name="offer_id" value="{{ o.id }}">
+<input name="qty" type="number" step="any" min="0.1" max="{{ [o.remaining, cap]|min if cap else o.remaining }}" placeholder="Quantity (max {{ ([o.remaining, cap]|min if cap else o.remaining)|fmt }})" style="width:190px" required><button>Request</button></form></div>
+{% else %}<p class="mute">No active offers match.</p>{% endfor %}</div>
+
+<div class="card"><h2>My requests</h2>{% if mine %}<table><tr><th>Offer</th><th>Quantity</th><th>Status</th><th>Pickup details</th></tr>
+{% for r in mine %}<tr><td>#{{ r.offer_id }} {{ r.title }} ({{ r.area }})</td><td>{{ r.qty|fmt }} {{ r.unit }}</td><td>{{ r.status }}</td>
+<td>{% if r.status in ('accepted',) %}<b>{{ r.donor_name }}</b><br>{{ r.address }}{% if r.pickup_note %}<br><i>{{ r.pickup_note }}</i>{% endif %}<br>Phone: {{ r.phone }}<br>Collect by {{ r.deadline.replace('T',' ') }}
+{% elif r.status=='pending' %}<span class="mute">Address is shown after the donor accepts.</span>{% else %}-{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="mute">No requests yet.</p>{% endif %}</div>
+<script>
+const $=id=>document.getElementById(id);
+function add(cls,t){const d=document.createElement('div');d.className=cls;d.textContent=t;$('chat').appendChild(d);$('chat').scrollTop=1e9;}
+async function ask(){const q=$('q').value.trim();if(!q)return;add('me','You: '+q);$('q').value='';
+  const r=await fetch('{{ url_for("org_chat") }}',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})});
+  const d=await r.json();add('',(d.answer||d.error)+(d.source?'  ['+(d.source==='llm'?'LLM':'fallback')+']':''));}
+$('ask').onclick=ask;$('q').addEventListener('keydown',e=>{if(e.key==='Enter')ask();});
+</script>{% endblock %}

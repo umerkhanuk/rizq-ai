@@ -1,0 +1,30 @@
+<link rel="stylesheet" href="{{ url_for('static', filename='leaflet/leaflet.css') }}">
+<script src="{{ url_for('static', filename='leaflet/leaflet.js') }}"></script>
+<label>Map pin - click the map on your shop/kitchen (recipients see this pin on every offer, so for a home kitchen pin a nearby landmark)</label>
+<div id="pickmap" style="height:260px;border:1px solid var(--line);border-radius:8px"></div>
+<input type="hidden" name="lat" id="lat" value="{{ lat if lat is not none else '' }}"><input type="hidden" name="lng" id="lng" value="{{ lng if lng is not none else '' }}">
+<p class="row"><button type="button" class="secondary" id="locBtn">Use my current location</button><span id="pinState" class="mute">{{ 'Pin set.' if lat is not none else 'No pin yet.' }}</span></p>
+<script>
+(function(){
+  const box=document.getElementById('pickmap');
+  if(typeof L==='undefined'){box.textContent='Map could not load - internet is needed for the map.';return;}
+  const has={{ 'true' if lat is not none else 'false' }};
+  const map=L.map(box).setView([{{ lat if lat is not none else 25.3960 }},{{ lng if lng is not none else 68.3578 }}], has?16:12);
+  window.pickMap=map;
+  const tl=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+  tl.once('tileerror',()=>{document.getElementById('pinState').textContent='Map background needs internet, but you can still click to place the pin.';});
+  let marker=null;
+  function setPin(la,ln){
+    document.getElementById('lat').value=la.toFixed(6);document.getElementById('lng').value=ln.toFixed(6);
+    if(marker) marker.setLatLng([la,ln]); else marker=L.marker([la,ln]).addTo(map);
+    document.getElementById('pinState').textContent='Pin set.';
+  }
+  if(has) setPin({{ lat if lat is not none else 0 }},{{ lng if lng is not none else 0 }});
+  map.on('click',e=>setPin(e.latlng.lat,e.latlng.lng));
+  document.getElementById('locBtn').onclick=()=>{
+    if(!navigator.geolocation){alert('Location is not available in this browser.');return;}
+    navigator.geolocation.getCurrentPosition(p=>{setPin(p.coords.latitude,p.coords.longitude);map.setView([p.coords.latitude,p.coords.longitude],17);},
+      ()=>alert('Could not get your location. Click on the map instead.'));
+  };
+})();
+</script>

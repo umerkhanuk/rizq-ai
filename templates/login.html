@@ -1,0 +1,8 @@
+{% extends 'base.html' %}{% block title %}Log in · Rizq AI{% endblock %}{% block body %}
+<section class="card auth-card">
+  <div class="auth-heading"><img src="{{ url_for('static', filename='logo.svg') }}" alt="Rizq AI logo"><h1>Welcome back</h1><p>Sign in to continue sharing good food.</p></div>
+  <form method="post"><label for="username">Username</label><input id="username" name="username" autocomplete="username" placeholder="Enter your username" required><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required><p><button type="submit">Log in <span aria-hidden="true">→</span></button></p></form>
+  <p class="auth-foot">New to Rizq AI? <a href="{{ url_for('register') }}"><b>Create an account</b></a></p>
+  <p class="mute" style="text-align:center;margin-top:18px">Demo: donor1 / demo123 · org1 / demo123</p>
+</section>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% block title %}Create account · Rizq AI{% endblock %}{% block body %}
+<section class="card auth-card">
+  <div class="auth-heading"><img src="{{ url_for('static', filename='logo.svg') }}" alt="Rizq AI logo"><h1>Join the community</h1><p>A little food can make a meaningful difference.</p></div>
+  <form method="post"><label for="name">Your name</label><input id="name" name="name" placeholder="Person, restaurant or organization" required><label for="new-username">Username</label><input id="new-username" name="username" autocomplete="username" placeholder="Choose a username" required><label for="new-password">Password</label><input id="new-password" name="password" type="password" minlength="6" autocomplete="new-password" placeholder="At least 6 characters" required>
+  <label for="role">I am joining as</label><select id="role" name="role"><option value="donor">Donor · Restaurant / kitchen</option><option value="org">Organization · NGO / welfare trust</option><option value="person">Individual · Family / person</option></select>
+  <div id="donorFields" style="display:none"><label>Pickup address</label><input name="address" maxlength="160" placeholder="Shop / house no., street, landmark"><label>Phone number</label><input name="phone" maxlength="30" placeholder="03xx-xxxxxxx">{% set lat=none %}{% set lng=none %}{% include '_picker.html' %}</div>
+  <p><button type="submit">Create account <span aria-hidden="true">→</span></button></p></form>
+  <p class="auth-foot">Already have an account? <a href="{{ url_for('login') }}"><b>Log in</b></a></p>
+</section>
+<script>const sel=document.querySelector('select[name=role]');const box=document.getElementById('donorFields');function t(){box.style.display=sel.value==='donor'?'block':'none';setTimeout(()=>{if(window.pickMap)pickMap.invalidateSize();},60);}sel.onchange=t;t();</script>
+{% endblock %}

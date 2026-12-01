@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: rizq-ai
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    healthCheckPath: /login
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_PATH
+        value: /var/data/rizq.db
+      - key: SEED_DEMO_DATA
+        value: "false"
+      - key: ANTHROPIC_API_KEY
+        sync: false
+    disk:
+      name: rizq-ai-data
+      mountPath: /var/data
+      sizeGB: 1

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#174b3a">
+  <meta name="description" content="Rizq AI connects surplus food with people and organizations who need it.">
+  <title>{% block title %}Rizq AI{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+<header class="site-header">
+  <nav class="nav-wrap" aria-label="Main navigation">
+    <a class="brand" href="{{ url_for('home') }}" aria-label="Rizq AI home">
+      <img src="{{ url_for('static', filename='logo.svg') }}" alt="" class="brand-mark">
+      <span class="brand-copy"><strong>rizq<span>.</span></strong><small>FOOD, SHARED WELL</small></span>
+    </a>
+    <div class="nav-links">
+      {% if session.uid %}
+        <span class="nav-user"><span class="online-dot"></span>{{ session.name }} <small>{{ {'donor':'Donor','org':'Organization','person':'Individual'}[session.role] }}</small></span>
+        <a href="{{ url_for('evaluation') }}" class="nav-link">AI evaluation</a>
+        <a href="{{ url_for('logout') }}" class="nav-cta">Log out</a>
+      {% else %}
+        <a href="{{ url_for('login') }}" class="nav-link">Log in</a>
+        <a href="{{ url_for('register') }}" class="nav-cta">Create account <span aria-hidden="true">→</span></a>
+      {% endif %}
+    </div>
+  </nav>
+</header>
+<main class="page-shell">
+  {% for m in get_flashed_messages() %}<div class="flash"><span class="flash-icon">✓</span>{{ m }}</div>{% endfor %}
+  {% block body %}{% endblock %}
+  <footer class="site-footer"><span>© 2026 Rizq AI</span><span>Less waste. More good.</span><span class="mode-note">AI mode: <b>{{ 'LLM API' if llm_enabled() else 'Fallback' }}</b></span></footer>
+</main>
+</body>
+</html>

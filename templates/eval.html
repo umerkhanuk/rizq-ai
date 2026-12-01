@@ -1,0 +1,8 @@
+{% extends 'base.html' %}{% block body %}
+<div class="card"><h2>AI evaluation: post parsing</h2>
+<p>{{ n }} test posts, parsed by <b>{{ 'LLM API' if source=='llm' else 'rule-based fallback' }}</b> (reference time 01-12-2026 18:00).</p>
+<p><b>Overall field accuracy: {{ total }}%</b> &nbsp;|&nbsp; category {{ pct.category }}% · quantity {{ pct.quantity }}% · area {{ pct.area }}% · deadline {{ pct.deadline }}%</p>
+<p class="mute">Note: the first 15 posts were written alongside the fallback parser, so its score on them is optimistic. The last 3 are harder cases. Set ANTHROPIC_API_KEY to evaluate the LLM instead.</p>
+<table><tr><th>Post</th><th>Parsed</th><th>Cat</th><th>Qty</th><th>Area</th><th>Time</th></tr>
+{% for r in rows %}<tr><td>{{ r.text }}</td><td>{{ r.got.title }} · {{ r.got.quantity }} {{ r.got.unit }} · {{ r.got.area }} · {{ (r.got.deadline or '-')[11:16] }}</td>
+{% for k in ['category','quantity','area','deadline'] %}<td class="{{ 'ok' if r.ok[k] else 'no' }}">{{ 'yes' if r.ok[k] else 'no' }}</td>{% endfor %}</tr>{% endfor %}</table></div>{% endblock %}
