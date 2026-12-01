@@ -1,7 +1,7 @@
 """Rizq AI - Surplus food donation platform with an AI/LLM API layer.
 Run:  pip install -r requirements.txt   then   python app.py
 Optional: set ANTHROPIC_API_KEY to switch the AI features from rule-based fallback to the LLM API."""
-import os, sqlite3
+import math, os, sqlite3, time
 from datetime import datetime
 from functools import wraps
 from flask import (Flask, g, jsonify, redirect, render_template, request, session, url_for, flash)
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS requests(
 
 
 def now():
-    return datetime.now().replace(second=0, microsecond=0)
+    return ai.local_now()
 
 
 def iso(dt):
@@ -300,6 +300,8 @@ def org_request():
         oid, qty = int(request.form["offer_id"]), float(request.form["qty"])
     except (KeyError, ValueError):
         flash("Enter a valid quantity."); return redirect(url_for("org"))
+    if not math.isfinite(qty):
+        flash("Enter a valid quantity."); return redirect(url_for("org"))
     o = db().execute("SELECT * FROM offers WHERE id=?", (oid,)).fetchone()
     if session["role"] == "person":
         open_n = db().execute("SELECT COUNT(*) FROM requests WHERE org_id=? AND status IN ('pending','accepted')",
@@ -329,10 +331,15 @@ def org_chat():
 
 
 # ------------------------------------------------------------------ evaluation
+_eval_cache = {}
+
+
 @app.route("/eval")
 @login_required()
 def evaluation():
-    rows, pct, total, source = eval_data.run()
+    if time.time() - _eval_cache.get("t", 0) > 600:          # cache 10 min: each run = 18 LLM calls when a key is set
+        _eval_cache.update(t=time.time(), res=eval_data.run())
+    rows, pct, total, source = _eval_cache["res"]
     return render_template("eval.html", rows=rows, pct=pct, total=total, source=source, n=len(rows))
 
 

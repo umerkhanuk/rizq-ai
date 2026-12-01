@@ -46,7 +46,7 @@ Note: the first 15 posts were written together with the fallback parser, so its 
 `app.py` routes + database (SQLite) | `ai.py` all AI code | `eval_data.py` test posts | `templates/`, `static/` UI
 
 ## Scope / limits
-Predefined areas, synthetic data, no maps, no notifications, no admin panel (organizations are not approved by an admin
+Predefined areas, synthetic data, no notifications, no admin panel (organizations are not approved by an admin
 in this version), no food-safety verification.
 
 ## Production deployment (Render)

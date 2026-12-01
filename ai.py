@@ -1,15 +1,24 @@
-"""AI layer for Rizq AI.
+"""Gemini-powered AI layer for Rizq AI.
 
 Three AI features, all behind one small API wrapper:
   1. parse_post()   - plain-language donor post  ->  structured offer (JSON)
   2. chat_answer()  - organization question      ->  answer grounded in DB offers
   3. advisory()     - short handling note for an offer (NOT a safety certificate)
 
-If no API key is set (or the API call fails) every feature falls back to a
+If GEMINI_API_KEY is not set (or the Gemini call fails) every feature falls back to a
 rule-based version, so the demo never stops.
 """
-import json, os, re, urllib.request
+import json, math, os, re, urllib.error, urllib.request
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+TZ = ZoneInfo(os.environ.get("RIZQ_TZ", "Asia/Karachi"))   # servers (Render) run in UTC; deadlines are Pakistan local time
+MAX_QTY = 100000
+
+
+def local_now():
+    """Current local time (Pakistan), naive, without seconds."""
+    return datetime.now(TZ).replace(tzinfo=None, second=0, microsecond=0)
 
 AREAS = ["Latifabad", "Qasimabad", "Hirabad", "Citizen Colony", "Saddar", "Hussainabad"]
 CATEGORIES = ["cooked", "bakery", "fruits_veg", "packaged", "other"]
@@ -18,29 +27,50 @@ UNITS = ["plates", "kg", "boxes", "packets", "pieces", "loaves", "litres", "meal
 DISCLAIMER = ("Advisory only. Rizq does not inspect food and does not certify that any food "
               "is medically or legally safe. Check the food yourself before use.")
 
-API_URL = "https://api.anthropic.com/v1/messages"
+# Gemini Developer API (key is read only from the server environment)
+GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash"
 
 
 def llm_enabled():
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+    """True only when a Gemini API key is configured on the server."""
+    return bool(os.environ.get("GEMINI_API_KEY"))
 
 
 def llm_call(system, user, max_tokens=400):
-    """One call to the LLM API. Raises on any problem (callers fall back)."""
+    """Call Gemini. Raises on errors so feature functions can use their fallback."""
+    model = os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
+    url = GEMINI_API_URL.format(model=model)
+
     body = json.dumps({
-        "model": os.environ.get("RIZQ_MODEL", "claude-haiku-5-5"),
-        "max_tokens": max_tokens,
-        "system": system,
-        "messages": [{"role": "user", "content": user}],
-    }).encode()
-    req = urllib.request.Request(API_URL, data=body, headers={
-        "content-type": "application/json",
-        "x-api-key": os.environ["ANTHROPIC_API_KEY"],   # key stays on the server
-        "anthropic-version": "2023-06-01",
-    })
-    with urllib.request.urlopen(req, timeout=20) as r:
-        data = json.load(r)
-    return "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text").strip()
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [{"role": "user", "parts": [{"text": user}]}],
+        # Gemini 2.5+/3 models can spend part of this budget on internal "thinking",
+        # so a tiny limit (e.g. 80) can come back empty. Keep a safe minimum.
+        "generationConfig": {"maxOutputTokens": max(max_tokens, 1024), "temperature": 0.2},
+    }).encode("utf-8")
+
+    req = urllib.request.Request(url, data=body, headers={
+        "Content-Type": "application/json",
+        "x-goog-api-key": os.environ["GEMINI_API_KEY"],
+    }, method="POST")
+
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            data = json.load(response)
+    except urllib.error.HTTPError as exc:
+        # Google's error text goes to the server log only; the key is never printed.
+        details = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Gemini API HTTP {exc.code}: {details[:1000]}") from exc
+
+    candidates = data.get("candidates") or []
+    if not candidates:
+        raise RuntimeError("Gemini returned no response candidates.")
+    parts = candidates[0].get("content", {}).get("parts", [])
+    answer = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+    if not answer:
+        raise RuntimeError("Gemini returned an empty text response.")
+    return answer
 
 
 # ----------------------------------------------------------------- validation
@@ -63,10 +93,10 @@ def validate(d, now):
 
     try:
         q = float(d.get("quantity"))
-        out["quantity"] = int(q) if q == int(q) else round(q, 1)
-        if q <= 0:
+        if not math.isfinite(q) or q <= 0 or q > MAX_QTY:   # rejects nan, inf, 1e999, 0, negatives
             raise ValueError
-    except (TypeError, ValueError):
+        out["quantity"] = int(q) if q == int(q) else round(q, 1)
+    except (TypeError, ValueError, OverflowError):
         out["quantity"] = None
         warnings.append("Quantity not found - please enter it.")
 
@@ -188,7 +218,7 @@ PARSE_SYSTEM = (
 
 def parse_post(text, now=None):
     """Returns (clean_offer, warnings, source) where source is 'llm' or 'fallback'."""
-    now = now or datetime.now().replace(second=0, microsecond=0)
+    now = now or local_now()
     if llm_enabled():
         try:
             raw = llm_call(PARSE_SYSTEM, f"Current local time: {now:%Y-%m-%dT%H:%M}\nMessage: {text}")

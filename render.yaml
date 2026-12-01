@@ -12,9 +12,10 @@ services:
         value: /var/data/rizq.db
       - key: SEED_DEMO_DATA
         value: "false"
-      - key: ANTHROPIC_API_KEY
+      - key: GEMINI_API_KEY
         sync: false
     disk:
       name: rizq-ai-data
       mountPath: /var/data
       sizeGB: 1
+            
